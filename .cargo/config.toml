@@ -1,0 +1,4 @@
+[alias]
+# Run xtask in release so serde etc. are not compiled twice when bundling in release.
+xtask = "run --package xtask --release --"
+xtask-debug = "run --package xtask --"

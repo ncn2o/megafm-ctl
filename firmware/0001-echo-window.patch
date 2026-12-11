@@ -1,0 +1,77 @@
+From cf0b8b1bbe2306ef065ff50f452af0d3d1c4bf32 Mon Sep 17 00:00:00 2001
+From: ncn2o <119823397+ncn2o@users.noreply.github.com>
+Date: Wed, 11 Nov 2026 01:02:37 +0800
+Subject: [PATCH] Echo filter: only drop an identical CC within 100 ms of
+ sending it
+
+---
+ include/constants.h | 2 ++
+ include/megafm.h    | 1 +
+ src/MEGAfm.cpp      | 1 +
+ src/midi.cpp        | 6 +++++-
+ 4 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/include/constants.h b/include/constants.h
+index b2cdc4e..ddcd5f2 100644
+--- a/include/constants.h
++++ b/include/constants.h
+@@ -78,6 +78,8 @@ const byte kVersion1 = 3;
+ 
+ const byte kDefaultSeq[16] = {0, 0, 0, 0, 12, 12, 12, 12, 0, 0, 12, 0, 0, 12, 12, 0};
+ 
++// How long after sending a CC an identical incoming CC counts as its echo.
++const unsigned long kEchoWindowMs = 100;
+ const byte x12[] = {0, 12, 24, 36};
+ /*
+     With PPQN = 24, a quarter note = 24 ticks:
+diff --git a/include/megafm.h b/include/megafm.h
+index ac41ab3..0635b90 100644
+--- a/include/megafm.h
++++ b/include/megafm.h
+@@ -33,6 +33,7 @@ extern byte SSEG[4];
+ extern byte lastOperator;
+ extern bool secPast;
+ extern byte lastSentCC[2];
++extern unsigned long lastSentCCms; // millis() when lastSentCC went out
+ extern byte lastSentMega[2];
+ extern byte lastSentYm[2];
+ extern int displayFreeze; // when >0 show only preset number after preset change
+diff --git a/src/MEGAfm.cpp b/src/MEGAfm.cpp
+index 21fa784..cdc891d 100644
+--- a/src/MEGAfm.cpp
++++ b/src/MEGAfm.cpp
+@@ -32,6 +32,7 @@ byte v4Preset; // detect with a magic bit in the preset if it's already been sav
+ // Used in: loop.cpp, pots.cpp
+ bool secPast = false;
+ byte lastSentCC[2];
++unsigned long lastSentCCms;
+ byte lastSentMega[2];
+ byte keyPressure[128];
+ byte lastSentYm[2];
+diff --git a/src/midi.cpp b/src/midi.cpp
+index 4b21930..ce1cea3 100644
+--- a/src/midi.cpp
++++ b/src/midi.cpp
+@@ -926,7 +926,10 @@ void handleControlChange(byte channel, byte number, byte val) {
+ 		}
+ 		// did we receive 1982 twice on channel 16?
+ 
+-		if ((lastSentCC[0] == number) && (lastSentCC[1] == val)) {
++		// An echo of our own last CC comes back within a few ms of being sent
++		// (a DAW routing MEGAfm OUT back to MEGAfm IN). The same CC arriving
++		// later is a new message from the host and must not be dropped.
++		if ((lastSentCC[0] == number) && (lastSentCC[1] == val) && (millis() - lastSentCCms < kEchoWindowMs)) {
+ 			// ignore same CC and DATA as sent to avoid feedback
+ 		} else {
+ 
+@@ -1007,6 +1010,7 @@ void sendControlChange(byte number, byte value, byte channel) {
+ 	if (!thru) {
+ 		lastSentCC[0] = number;
+ 		lastSentCC[1] = value;
++		lastSentCCms = millis();
+ 		Serial.write(175 + channel);
+ 		Serial.write(number);
+ 		Serial.write(value);
+-- 
+2.43.0
+

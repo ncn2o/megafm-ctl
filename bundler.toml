@@ -1,0 +1,3 @@
+# Metadata for `cargo xtask bundle megafm-ctl --release`
+[megafm-ctl]
+name = "MEGAfm Controller"

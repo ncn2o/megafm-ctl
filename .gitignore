@@ -1,0 +1,5 @@
+/target
+**/*.rs.bk
+*.pdb
+# a02_verify writes the unit's pre-test dump next to the cwd
+a02-baseline-*.syx

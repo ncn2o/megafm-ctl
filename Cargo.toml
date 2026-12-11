@@ -1,0 +1,52 @@
+[workspace]
+members = ["xtask", "crates/ym2612-core"]
+
+[package]
+name = "megafm-ctl"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "ISC"
+description = "MEGAfm control-integration plugin for Bitwig (CLAP, Rust, nih-plug)"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+# The knowledge layer (registry, NRPN + SysEx codecs, musical maths). No
+# nih-plug types; shared with fmscope (SPEC §0, ARCHITECTURE decision 1).
+ym2612-core = { path = "crates/ym2612-core" }
+# nih-plug has no crates.io release; pinned to a commit so `cargo update` cannot
+# silently move the API under us. Bump deliberately.
+# `default-features = false` drops the VST3 export (GPLv3); CLAP is always on.
+# `assert_process_allocs` panics on any heap allocation inside process().
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "de421011f41a", default-features = false, features = ["assert_process_allocs"] }
+nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "de421011f41a" }
+# System MIDI IN for hardware feedback (SPEC §5.2). Linux backend is ALSA seq.
+midir = "0.11"
+# SPSC queue from the midir callback thread into process() (SPEC §9 item 4).
+rtrb = "0.4"
+# Persisted MIDI In preference (SPEC §5.2.1: port id + display name).
+serde = { version = "1", features = ["derive"] }
+# `kill(pid, 0)` liveness check for the per-port instance lock (SPEC §5.2.3).
+libc = "0.2"
+
+# macOS: CoreMIDI keeps an unplugged interface in its source list, flagged
+# offline, so midir cannot tell it has gone. This is midir's own backend crate.
+[target.'cfg(target_os = "macos")'.dependencies]
+coremidi = "0.9"
+core-foundation = "0.10"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+
+# Fixes to nih-plug that upstream has not merged live on the `fmscope` branch of
+# https://github.com/ncn2o/nih-plug (base: the rev pinned above). All three
+# crates from that source must be overridden together or nih_plug would exist
+# twice and the Plugin trait would not line up. See ARCHITECTURE.md decision 8.
+[patch."https://github.com/robbert-vdh/nih-plug.git"]
+nih_plug = { git = "https://github.com/ncn2o/nih-plug.git", rev = "456676798acda2b2e4c244ac6ac468fcf65aa54b" }
+nih_plug_egui = { git = "https://github.com/ncn2o/nih-plug.git", rev = "456676798acda2b2e4c244ac6ac468fcf65aa54b" }
+nih_plug_xtask = { git = "https://github.com/ncn2o/nih-plug.git", rev = "456676798acda2b2e4c244ac6ac468fcf65aa54b" }

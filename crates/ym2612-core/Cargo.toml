@@ -1,0 +1,10 @@
+[package]
+name = "ym2612-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "ISC"
+description = "YM2612 / MEGAfm knowledge layer: parameter registry, NRPN and SysEx codecs, musical maths. No plugin-framework types."
+publish = false
+
+[dependencies]
