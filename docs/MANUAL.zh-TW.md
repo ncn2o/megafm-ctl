@@ -125,7 +125,7 @@ LFO 1 到 3、Vibrato、Arp 都是機器自己的；它們的每一列都是一�
 每個 instance 有八格，在狀態列下面那一行。
 
 - 選一個數字，把聲音調好，按 **Store in N**。
-- **Off** 讓所有值回到 Bitwig 參數。
+- **Off** 讓所有值回到宿主（DAW）自己的參數，這時那一行會顯示「no scene: host parameters」。
 - **Scene** 參數可以自動化，所以 clip 可以切換音色。
 
 Scene 是蓋在 Bitwig 參數上面的一層，不是寫進去，所以切 scene 不會改到 Bitwig 參數本身。只會送出有差異的值。最後動的贏：你動一支推桿、自動化它、或在機器上轉它，那一個參數就離開 scene。被 scene 固定在另一個值的參數會標成黃色。

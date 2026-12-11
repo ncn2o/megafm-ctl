@@ -187,7 +187,8 @@ parameter; those are sent to the unit as a stream of values.
 Eight slots per instance, in the row under the status line.
 
 - Select a number, shape the sound, press **Store in N**.
-- **Off** returns every value to the Bitwig parameters.
+- **Off** returns every value to the host parameters (the row then reads
+  "no scene: host parameters").
 - The **Scene** parameter can be automated, so a clip can switch sounds.
 
 A scene is a layer over the Bitwig parameters, not a write into them, so

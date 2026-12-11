@@ -10,6 +10,8 @@ device and talks MIDI to the real synth.
 
 > 中文操作說明：[docs/MANUAL.zh-TW.md](docs/MANUAL.zh-TW.md)
 
+![The MEGAfm Controller editor: operator faders, algorithm and envelope drawings, MUL matrix](docs/screenshot.png)
+
 ## What it does
 
 - **All 74 patch parameters** as host parameters: the four operators, globals,

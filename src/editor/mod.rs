@@ -362,8 +362,8 @@ fn marks_tip<P: Param>(param: &P, m: Marks) -> Option<String> {
     let mut tip = Vec::new();
     if m.scene != scene::NONE {
         tip.push(format!(
-            "Scene holds this at {} (the slider shows the Bitwig parameter underneath; \
-             moving it or automating it takes the parameter back; Bitwig modulators \
+            "Scene holds this at {} (the slider shows the host parameter underneath; \
+             moving it or automating it takes the parameter back; host modulators \
              are added on top of the scene value)",
             {
                 let ptr = param.as_ptr();
@@ -373,7 +373,7 @@ fn marks_tip<P: Param>(param: &P, m: Marks) -> Option<String> {
         ));
     }
     if m.modulated {
-        tip.push("Modulated by Bitwig".to_string());
+        tip.push("Modulated by the host".to_string());
     }
     let lfos: Vec<String> = (0..3).filter(|l| m.lfos >> l & 1 == 1).map(|l| format!("LFO{}", l + 1)).collect();
     if !lfos.is_empty() {
@@ -1118,7 +1118,7 @@ fn scene_row(ui: &mut egui::Ui, params: &MegafmParams, setter: &ParamSetter, sha
         ui.label(dim("Scene"));
         if ui
             .selectable_label(current == 0, "Off")
-            .on_hover_text("Back to the Bitwig parameters for every value.")
+            .on_hover_text("No scene: every value is the host's own parameter.")
             .clicked()
         {
             set_scene(0);
@@ -1140,7 +1140,7 @@ fn scene_row(ui: &mut egui::Ui, params: &MegafmParams, setter: &ParamSetter, sha
         let n = current.max(0) as usize;
         if ui
             .add_enabled(n >= 1, egui::Button::new(if n >= 1 { format!("Store in {n}") } else { "Store".into() }))
-            .on_hover_text("Save what the MEGAfm should hold now (scene values plus your edits) as this scene. Save the Bitwig project afterwards.")
+            .on_hover_text("Save what the MEGAfm should hold now (scene values plus your edits) as this scene. Save the project afterwards.")
             .on_disabled_hover_text("Select a scene number first.")
             .clicked()
         {
@@ -1156,7 +1156,7 @@ fn scene_row(ui: &mut egui::Ui, params: &MegafmParams, setter: &ParamSetter, sha
             crate::ctl_log!("gui: cleared scene {n}");
         }
         let status = match (current, held) {
-            (0, _) => "Bitwig parameters".to_string(),
+            (0, _) => "no scene: host parameters".to_string(),
             (_, 0) => format!("scene {current}: nothing held"),
             (_, 1) => format!("scene {current} holds 1 value"),
             (_, h) => format!("scene {current} holds {h} values"),
@@ -1345,6 +1345,7 @@ fn draw_body(
     });
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new("MEGAfm Controller").strong().size(16.0));
+        ui.label(dim(concat!("v", env!("CARGO_PKG_VERSION"))).small());
         ui.separator();
         // Fixed size, so the row never reflows when the sentence changes.
         let buttons_w = 250.0;
@@ -1505,7 +1506,7 @@ fn draw_body(
         if cols[2]
             .checkbox(&mut on, "Follow panel")
             .on_hover_text(format!(
-                "On: turning a knob on the MEGAfm moves it here too, and Bitwig can record it.\n\
+                "On: turning a knob on the MEGAfm moves it here too, and the host can record it.\n\
                  Needs the MIDI In port. Moves copied so far: {}.",
                 shared.follow_applied.load(Ordering::Relaxed)
             ))
@@ -1886,7 +1887,7 @@ fn midi_out_picker(ui: &mut egui::Ui, params: &MegafmParams, shared: &Shared, st
          MEGAfm refused are sent again on this port, because Bitwig does not pass a plugin's SysEx \
          on. With \"5.3 echo fix\" nothing is refused: leave this at none.\n\
          Choose the same interface port the MEGAfm's MIDI IN is cabled to (the HW Instrument's \
-         output). Notes and CCs still go through Bitwig.\nNow: {status}. \
+         output). Notes and CCs still go through the host.\nNow: {status}. \
          SysEx sent: {}, confirmed: {}.",
         shared.tx_sysex.load(Ordering::Relaxed),
         shared.tx_sysex_ok.load(Ordering::Relaxed)
@@ -1895,7 +1896,7 @@ fn midi_out_picker(ui: &mut egui::Ui, params: &MegafmParams, shared: &Shared, st
     // Decision 28: ALSA will not open a port Bitwig already holds, so say it
     // where the choice is made instead of letting it fail silently.
     if cfg!(target_os = "linux") {
-        ui.label(dim("MIDI Out: on Linux it usually cannot open while Bitwig uses the same port. Rarely needed.").small())
+        ui.label(dim("MIDI Out: on Linux it usually cannot open while the host uses the same port. Rarely needed.").small())
             .on_hover_text(tip.as_str());
     }
 }

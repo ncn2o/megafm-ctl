@@ -567,7 +567,7 @@ SPEC §91 早有「P2 起可讀取硬體載入實機狀態」。今晚證明了*
       視窗關著時 `bg:` 心跳有寫（43 行），新的背景記錄路徑確認可用。**30 分鐘演奏數據仍待收。**
 - [ ] 生命週期：關開專案、bypass、移除 device、Bitwig 重啟、拔插介面各一輪，log 無 panic、port 與鎖都放乾淨。
 - [x] 操作說明：`README.md`、`docs/MANUAL.md`、`docs/MANUAL.zh-TW.md`、`LICENSE`（ISC，2026-12-11）。內容照程式與本檔寫，**使用者尚未對著實機讀過一遍**。
-- [ ] **開源**（2026-12-11 起，2026-12-12 改定做法）：**本 repo 繼續當開發用的私有 repo，保留完整歷史；公開 repo 是匯出目標，每次發版一筆 commit**（`tools/export_public.sh <公開 clone>`：拿掉 crash 報告、編好的韌體、私人筆記接線與個人信箱，殘留就中止）。決定：只發原始碼，不做預編版、不簽章；開源第一版 = v1.0.0 現況。GitHub 名稱：公開版叫 `megafm-ctl`，本 repo 改名 `megafm-ctl-dev`。fmscope 同法。**可見性由使用者自己切**。仍未驗：macOS 編譯。
+- [ ] **開源**（2026-12-11 起，2026-12-12 改定做法）：**本 repo 繼續當開發用的私有 repo，保留完整歷史；公開 repo 是匯出目標，每次發版一筆 commit**（`tools/export_public.sh <公開 clone>`：拿掉 crash 報告、編好的韌體、私人筆記接線與個人信箱，殘留就中止）。決定：只發原始碼，不做預編版、不簽章；開源第一版 = v1.0.0 現況。GitHub 名稱：公開版叫 `megafm-ctl`，本 repo 改名 `megafm-ctl-dev`。fmscope 同法。**可見性由使用者自己切**。2026-12-12 進度：使用者已把名稱對調（本 repo 的 origin 現在是 `ncn2o/megafm-ctl-dev`；公開版 `ncn2o/megafm-ctl` = 本機 `~/Projects/megafm-ctl-public`，v1.0.0 已匯出並打 tag）；fmscope 乾淨版在 `ncn2o/fmscope-public`（本機 `~/Projects/fmscope-public`），**使用者裁定 fmscope 先不公開**（2026-12-12）：名稱不對調，`fmscope-public` 留著當 private 備用。**fmscope 的 `ym2612-core` 現在跟公開版 `megafm-ctl`：core 改了要先匯出，fmscope 才 `cargo update` 得到。**仍未驗：macOS 編譯。
 - [ ] Bitwig device preset：HW Instrument + Controller 在 Note FX 槽，附建議接線。
 - [ ] `ym2612-core` 公開與否（fmscope 決策 11：它公開了 fmscope 才能公開）。
 
