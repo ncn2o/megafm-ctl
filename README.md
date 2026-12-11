@@ -42,14 +42,23 @@ device and talks MIDI to the real synth.
 
 ## Build and install
 
-Rust (stable) is the only toolchain needed.
+There are no prebuilt binaries; build on the machine you will use it on. A
+bundle built on Linux does not load on macOS, or the other way round.
+
+The command is the same on both systems:
 
 ```
 cargo xtask bundle megafm-ctl --release
 # -> target/bundled/MEGAfm Controller.clap
 ```
 
-Linux needs the X11 and OpenGL development packages first:
+**macOS** needs [Rust](https://rustup.rs) (stable) and Apple's command line
+tools (`xcode-select --install`). Nothing else. The bundle is built for the
+Mac's own processor, and because you built it yourself macOS does not ask for
+it to be signed.
+
+**Linux** needs Rust (stable) and the X11, OpenGL and ALSA development
+packages:
 
 ```
 sudo apt install build-essential pkg-config libx11-dev libxcb1-dev libx11-xcb-dev \
@@ -64,8 +73,15 @@ Install by copying the bundle, with Bitwig closed:
 | Linux | `~/.clap/` |
 | macOS | `~/Library/Audio/Plug-Ins/CLAP/` (remove the old bundle first, then `cp -R`) |
 
-On macOS never overwrite a bundle in place while Bitwig is running: the plugin
-host crashes and Bitwig drops the plugin from its index.
+On macOS:
+
+```
+rm -rf ~/Library/Audio/Plug-Ins/CLAP/"MEGAfm Controller.clap"
+cp -R "target/bundled/MEGAfm Controller.clap" ~/Library/Audio/Plug-Ins/CLAP/
+```
+
+Never overwrite a bundle in place while Bitwig is running: the plugin host
+crashes and Bitwig drops the plugin from its index.
 
 ## Quick start
 
