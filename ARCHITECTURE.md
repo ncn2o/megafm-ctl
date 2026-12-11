@@ -136,4 +136,4 @@ mapped processes keep the old one and nothing is read half-written.
 Recovery, if it already happened: quit Bitwig, delete
 `~/Library/Application Support/Bitwig/Bitwig Studio/index/<hash>-clap-arm64.index`
 and the matching `-state/`, then relaunch. Diagnosed 2026-09-09; see BACKLOG
-and the crash report (kept out of the public repository: it carries device identifiers).
+and the crash report (not in the public repository).

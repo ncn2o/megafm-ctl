@@ -71,6 +71,17 @@ English: [MANUAL.md](MANUAL.md)
 
 圖是照面板印的樣子畫目前的 algorithm。訊號由上往下流到箭頭。**實心**方塊是聽得到的；**空心**方塊是去調變它下面或旁邊那個方塊。OP1 上的迴圈是 feedback，Feedback 大於 0 時變成琥珀色。方塊顏色跟 operator 一致。
 
+它下面的**包絡圖**用真實時間畫出四個 operator 的包絡（由 ar、dr、sl、sr、rr、level 算出）。時間軸是對數刻度（10 ms、100 ms、1 s、10 s）。
+
+- **held**：按著不放的音。曲線碰到底的地方，就是那個 operator 已經消失的時間，不管你鍵按多久。
+- **released**：放開鍵之後，release 要花多久。
+
+填色的是聽得到的 operator，形狀就是音量；只有線的是調變者，高度就是那一刻聲音有多亮。調變者掉得比被調變者快，聲音是「開頭亮、之後變悶」；調變者慢慢爬升，聲音是「越來越亮」。
+
+時間是依 YM2612 的包絡速率算的，條件是低音、rate scaling 關閉。高音和 rate scaling 會讓包絡跑得更快，而且這些時間還沒有用碼表對過。圖的底部是 -60 dB。
+
+MEGAfm 上 ar、dr、sr、rr 的數字越大越**慢**，sl 越大延音越高。兩個端點是特例：sr 31 完全不衰減；**ar 31 永遠不會打開**，所以 ar 推到最頂的 operator 是沒有聲音的。
+
 調音有兩件事容易忽略：
 
 - **Fine Tune 的範圍是一整個八度**，不是幾個 cents。0 是音高乘 1，255 是乘 2。這裡的預設是 147，這時 MUL x1、x2、x4、x8 都落在你彈的音的八度上（x8 剛好是同一個音）。
@@ -103,7 +114,9 @@ LFO 1 到 3、Vibrato、Arp 都是機器自己的；它們的每一列都是一�
 - 每支 operator 推桿下面有三個方格，分別是 LFO 1、2、3。點一下連結或解除。
 - LFO 區下面的 **LFO links** 那一列是其他所有目標（Algorithm、Feedback、Fat、各 LFO 的 rate 與 depth、arp、vibrato）。
 
-連結不是 Bitwig 參數，不能自動化，但會跟專案和 scene 一起存。機器回報自己的連結表時，這裡的表會被換掉。plugin 看不到 LFO 在機器裡面動的值。
+連結不是 Bitwig 參數，不能自動化，但會跟專案和 scene 一起存。在機器面板上做的連結也會顯示在這裡（要有選 MIDI In）。在機器上長按連結鍵清掉整顆 LFO 的連結時，機器不會送出任何訊息，要按 Check again 才會更新。plugin 看不到 LFO 在機器裡面動的值。
+
+從 plugin 改連結之後，機器上那三顆連結燈可能不會立刻變，要在機器上動一下該參數才會更新。連結本身已經生效。韌體只有在機器的 *MIDI Feedback* 設定開著時才會因為 MIDI 重畫那幾顆燈；開了之後，plugin 每送一個值，機器的數字顯示也會跟著跳，而且實測中機器在 Send to MEGAfm 整組送值時會漏掉一部分。建議維持關閉。
 
 這跟 Bitwig 的 modulator 是兩回事：Bitwig 的 modulator 也可以掛在任何參數上，那是以一連串的值送給機器。
 

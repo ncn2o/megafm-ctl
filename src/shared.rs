@@ -480,6 +480,28 @@ impl Shared {
         }
     }
 
+    /// midir thread: the panel's LFO-link button reported one cell
+    /// (`NRPN 1000 + lfo = 2 * pot + on`, firmware `buttons.cpp`). The unit
+    /// is the authority on its own links, as with a dump: the table takes the
+    /// cell, nothing is sent back, and a queued request for it is dropped.
+    pub fn report_link(&self, lfo: usize, pot: u8, on: bool) {
+        if lfo >= 3 || pot >= 64 {
+            return;
+        }
+        let bit = 1u64 << pot;
+        if on {
+            self.hw_links[lfo].fetch_or(bit, Ordering::Relaxed);
+        } else {
+            self.hw_links[lfo].fetch_and(!bit, Ordering::Relaxed);
+        }
+        self.link_on[lfo].fetch_and(!bit, Ordering::AcqRel);
+        self.link_off[lfo].fetch_and(!bit, Ordering::AcqRel);
+        self.link_undelivered[lfo].fetch_and(!bit, Ordering::Relaxed);
+        if let Some(Ok(mut t)) = self.links.get().map(|l| l.write()) {
+            t.set(lfo, pot, on);
+        }
+    }
+
     /// Plain value the hardware reported for `slot` (panel move or dump).
     pub fn hw_plain(&self, slot: usize) -> Option<i32> {
         let raw = self.hw_patch[slot].load(Ordering::Relaxed);
@@ -554,6 +576,21 @@ mod tests {
         assert!(!s.link_table().get(1, 10));
         assert_eq!(s.link_on[1].load(Ordering::Relaxed), 0);
         assert_eq!(s.link_off[1].load(Ordering::Relaxed), 1 << 10);
+    }
+
+    #[test]
+    fn a_panel_link_report_sets_the_cell_and_sends_nothing() {
+        let s = bound();
+        s.set_link(2, 20, false); // a request still queued for the same cell
+        s.report_link(2, 20, true);
+        assert!(s.link_table().get(2, 20));
+        assert_eq!(s.link_on[2].load(Ordering::Relaxed), 0);
+        assert_eq!(s.link_off[2].load(Ordering::Relaxed), 0);
+        s.report_link(2, 20, false);
+        assert!(!s.link_table().get(2, 20));
+        s.report_link(3, 20, true); // out of range: ignored
+        s.report_link(0, 64, true);
+        assert_eq!(s.link_table().mask, [0, 0, 0]);
     }
 
     #[test]

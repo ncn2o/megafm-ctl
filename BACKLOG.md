@@ -33,7 +33,13 @@
 - [x] 和弦按鈕（使用者 2026-12-11）：MUL matrix 標題那一行十顆（maj、maj7、7、add9、sus2、5、min、min-、sus4、dim），一鍵把四個 OP 的 MUL 設成和弦音、
       Fine Tune 設成讓根音落在彈的音上（表在 `ym2612-core` `registry::CHORDS`，測試核對音程與根音）。同時切到 Algorithm 8（使用者 2026-12-11 要求；原本不改、只提示）。
       每按一次最多 6 筆 Bitwig undo（四個 MUL + Fine Tune + Algorithm）。Fine 66、13 是算出來的，只有 147 實測過。
-- [ ] 實機聽：十顆按鈕各按一次（Algorithm 8），和弦對不對、根音是不是彈的那個音；特別是 Fine 66（min、dim）與 13（min-、sus4）。
+- [ ] **包絡圖改成真實時間**（2026-12-12，取代下一條的示意畫法）：使用者指出示意圖的 key off 位置是任意的，sr 中段實際上早就沒聲音，圖卻畫成還有 release。現在 `Env::held_db`／`released_db` 照 YM2612 EG 算（EG 時脈取 18 kHz、rate = 2R、不含 key scaling；attack 暫存器 0（ar 31）＝永遠不開：使用者實機按住 20 秒以上無聲，圖照畫成靜音；先前「推到頂慢慢出來」應是接近頂、不是 31）。兩格：held（對數時間 3 ms–30 s）與 released（只畫 rr）。底 −60 dB。
+      **未校正**：MEGAfm 的晶片時脈沒量過（對數軸上 5% 看不出來），key scaling 會讓高音更快。使用者裁定先不要求精確。想對的話：sr 16、sl 15、彈低音，量聲音消失的時間，模型說約 0.8 秒到 −60 dB。
+- [ ] **包絡疊圖**（2026-12-12）：Global 欄 algorithm 圖下方，四個 OP 的包絡畫在同一時間軸（`env_points` 純函式 + `env_overlay`）；carrier 填色、modulator 只畫線，高度跟 level。示意圖，不是時間量測。
+      方向依韌體 `FM.cpp`（晶片速率 = 31 − 值）：ar/dr/sr/rr 越大越慢、sr 31 = 不衰減、sl 越大延音越高。**使用者實機確認 attack 31 = 慢慢出來**；dr/sl/sr/rr 的方向只有原始碼為據。**待實機看**：拖推桿圖有沒有照直覺動。
+      附帶發現：registry 預設音色（ar 31、dr 0、sl 0、sr 0）照這個方向是「慢慢起來、到頂立刻沒聲」，先前紀錄寫的「attack 31（最快）」是錯的。→ 使用者裁定改（2026-12-12）：預設 ar 0、sl 15、sr 31（dr 0、rr 8 不變）＝立刻發聲、按住不衰減。只影響新 instance 與雙擊歸位；fmscope 的 `ym2612-core` pin 已跟上。
+- [ ] 實機聽：十顆按鈕各按一次（Algorithm 8），和弦對不對、根音是不是彈的那個音；特別是 Fine 66（min、dim）與 13（min-、sus4）。 → 2026-12-11 使用者實機：**Fine 66 根音準、sus4（Fine 13）也準**。
+- [x] **面板上做的 LFO 連結不會出現在 UI**（2026-12-11 使用者回報；UI → 機器方向正常）。機器按連結鍵會送 `NRPN 1000+lfo = 2*pot + on`（`buttons.cpp:930`，log 有收到 `NRPN 1002 = 41`），plugin 只在 dump 時更新連結表。修：`Shared::report_link`，`midi_in` 收到就改那一格、不回送、丟掉同格未送的請求。**待實機確認**。限制：長按連結鍵清空整顆 LFO 的連結（`lfo.cpp clearLinks`）機器不送任何訊息，要按 Check again 才會更新。
 - [x] Connection 收成預設關閉的摺疊區，放最下面；狀態看最上面那行 headline（sent／received 的數字在摺疊區裡）。
 - [ ] 實看（Bitwig）：推桿手感、打字時鍵盤有沒有被 Bitwig 攔走、實際字型下的間距。
 - [x] 對過使用者拍的面板照片（2026-12-10）：推桿順序一致（detune、mult.、total level、ar、dr、sl、sr、rr），標籤改用面板的寫法；
@@ -179,7 +185,7 @@ extension；掃描器不 `set_parent` 的話，plugin 端唯一會回不同答�
 **原二分的干擾變因（我的操作造成，先前沒察覺）**：
 - 00:34 我在 **Bitwig 執行中**用 `cp -R` **原地覆蓋**已被 mmap 的 bundle → plugin host 當場崩在
   dyld `dyld3::MachOFile::compatibleSlice`（＝檢查 Mach-O slice 相容性時讀到被抽換的檔案）。
-  crash report 已存進 作者手上（含裝置識別碼，不放公開 repo）。
+  crash report 已存進 the crash report (not in the public repository)。
 - 之後 00:51、00:59 兩次掃描失敗，都是在那次原地覆蓋之後。
 - 我「關掉 editor」那一步**同時**做了第一次乾淨安裝（`rm -rf` + `cp -R`，新 inode）——兩個變數一起改，
   我卻把成功歸因給 editor。現在乾淨安裝 + editor 開著也成功，**editor 很可能是無辜的**。
@@ -196,7 +202,7 @@ editor 假設就從根本上不成立。步驟 1 的 log 檢查按目前設計�
      `egui build: window spawned`。有 = 掃描器真的開了視窗（問題在 egui/baseview 路徑）；沒有 = 問題在 metadata 查詢（`get_size` 等）。
   2. `MEGAFM_EDITOR_SIZE=520x380` 重掃 → 過了就是尺寸；再試 `800x600`、`980x520` 找門檻。
   3. `touch ~/Library/Audio/Plug-Ins/CLAP/fmscope.clap/Contents/MacOS/fmscope` 後重掃 → fmscope 若也倒，根因是 nih-plug egui editor 在掃描程序的通用問題。
-- [x] **crash report 已進 repo**：作者手上（含裝置識別碼，不放公開 repo）（唯一一份；
+- [x] **crash report 已進 repo**：the crash report (not in the public repository)（唯一一份；
       00:51、00:59 那兩次掃描失敗**沒有**產生 crash report，只有 Bitwig 的 `Communications error`）。
       triggered thread 的 stack 全在 dyld：`compatibleSlice` ← `makeJustInTimeLoaderDisk` ← `dlopen`
       ← `_CFBundleLoadExecutableAndReturnError` ← BitwigPluginHost，時間戳正好是原地覆蓋那一刻。
@@ -549,7 +555,9 @@ SPEC §91 早有「P2 起可讀取硬體載入實機狀態」。今晚證明了*
 
 ## P3 穩定化（2026-09-11 起；SPEC §2.2）
 
-- [ ] 正式跑 30 分鐘：演奏 + 3–4 個 modulator，全程無卡音；記 tx/s、queue、`cc_fallback`、not-delivered。
+- [x] **v1.0.0 結案（2026-12-12）**。使用者實測清單 A–H 回報：版面／推桿／打字、algorithm 圖、矩陣、十顆和弦（Fine 147／66／13 根音皆準）、LFO 連結（UI → 機器）、雙向同步、換 preset 自動跟上、bypass、移除再加回都過。當天 log：單一 instance 最長連續約 1 小時，`queue` 最高 3、絕大多數為 0，無 panic、無 not-delivered。包絡圖時間：ar 30 實測約 17 秒，與模型相符。
+      **結案時仍未驗**：(1) ~~面板做的 LFO 連結顯示在 UI~~ → 2026-12-12 使用者實機確認正確（log 有 `LFO3 link pot 2 on/off`）；同時再次遇到「plugin 改連結後面板燈不跟」，即下方 2026-10-17 的韌體行為（MIDI Feedback 關），已寫進說明書；(2) macOS 編譯與今天的新版面；(3) 拔 USB 介面的自動重連（使用者的介面是 Fireface，不便拔，只有離線測試）；(4) Bitwig device preset 未做。
+- [x] 正式跑 30 分鐘：見上一條（未另外記 tx/s 統計）。
       **第一天的收集（2026-09-11 07:38 → 09-12 11:40，同一個 instance 活 28 小時）**：0 panic、0 queue full；
       6880 筆送出、tx/s 最大 44、queue 最大 1；449 筆面板 NRPN；關專案時 `releasing the port` → `closed`，鎖放乾淨。
       **但每秒狀態行是 GUI 寫的，視窗關著就沒數據**——6880 筆裡只記到 9 秒。已改：背景 poll 每 2 秒在視窗關著時寫 `bg:` 行。
@@ -559,6 +567,7 @@ SPEC §91 早有「P2 起可讀取硬體載入實機狀態」。今晚證明了*
       視窗關著時 `bg:` 心跳有寫（43 行），新的背景記錄路徑確認可用。**30 分鐘演奏數據仍待收。**
 - [ ] 生命週期：關開專案、bypass、移除 device、Bitwig 重啟、拔插介面各一輪，log 無 panic、port 與鎖都放乾淨。
 - [x] 操作說明：`README.md`、`docs/MANUAL.md`、`docs/MANUAL.zh-TW.md`、`LICENSE`（ISC，2026-12-11）。內容照程式與本檔寫，**使用者尚未對著實機讀過一遍**。
+- [ ] **開源**（2026-12-11 起，2026-12-12 改定做法）：**本 repo 繼續當開發用的私有 repo，保留完整歷史；公開 repo 是匯出目標，每次發版一筆 commit**（`tools/export_public.sh <公開 clone>`：拿掉 crash 報告、編好的韌體、私人筆記接線與個人信箱，殘留就中止）。決定：只發原始碼，不做預編版、不簽章；開源第一版 = v1.0.0 現況。GitHub 名稱：公開版叫 `megafm-ctl`，本 repo 改名 `megafm-ctl-dev`。fmscope 同法。**可見性由使用者自己切**。仍未驗：macOS 編譯。
 - [ ] Bitwig device preset：HW Instrument + Controller 在 Note FX 槽，附建議接線。
 - [ ] `ym2612-core` 公開與否（fmscope 決策 11：它公開了 fmscope 才能公開）。
 

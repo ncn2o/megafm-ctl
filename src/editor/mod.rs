@@ -28,6 +28,9 @@ const REFRESH: Duration = Duration::from_millis(100);
 /// column width so no value text can push the layout around.
 const ROW_H: f32 = 20.0;
 const LABEL_W: f32 = 52.0;
+/// Past this slider width a row widens its label instead, up to LABEL_MAX_W.
+const LABEL_ROOMY_SLIDER: f32 = 64.0;
+const LABEL_MAX_W: f32 = 84.0;
 /// Widest value texts are 10 chars ("Inv Square", "Sequence 1") in the Button
 /// style; 78 px holds them on one line so the row height is constant too.
 const VALUE_W: f32 = 78.0;
@@ -613,8 +616,8 @@ fn op_block(
     // the LFO rate.
     let sent = registry::slot_of(&format!("op_mul_{n}"))
         .and_then(|s| shared.last_sent_plain(s))
-        .map(|v| format!("sent MUL {:<15}", registry::mul_label(v)))
-        .unwrap_or_else(|| format!("{:<24}", "MUL not sent yet"));
+        .map(|v| format!("sent MUL {:<9}", registry::mul_short(v)))
+        .unwrap_or_else(|| format!("{:<18}", "MUL not sent yet"));
     let color = palette::OP[i];
     ui.horizontal(|ui| {
         ui.label(heading(&format!("OP {n}")).color(color));
@@ -739,10 +742,177 @@ fn algo_diagram(ui: &mut egui::Ui, index: usize, feedback: i32, size: egui::Vec2
     ));
 }
 
+/// The YM2612's envelope generator, far enough to say when a held note fades.
+/// Its clock is the chip clock / 144 / 3: about 18 kHz for the 7.67-8 MHz these
+/// chips run at (the MEGAfm's own is not measured; on a log axis 5% is
+/// nothing). Attenuation is counted in 1023 steps of 96 dB.
+const EG_HZ: f32 = 18_000.0;
+const EG_MAX: f32 = 1023.0;
+const EG_DB: f32 = 96.0 / 1023.0;
+/// The drawing's time axis (log) and how far down it shows.
+const ENV_T0: f32 = 0.003;
+const ENV_T1: f32 = 30.0;
+const ENV_FLOOR_DB: f32 = 60.0;
+const ENV_SAMPLES: usize = 48;
+
+/// Attenuation steps per second at a chip rate register value (0..=31, or
+/// 0..=15 doubled for release), key scaling left out. 0 never moves.
+fn eg_speed(reg: i32) -> f32 {
+    if reg <= 0 {
+        return 0.0;
+    }
+    let rate = (2 * reg).min(63);
+    EG_HZ * (4 + rate % 4) as f32 / 8.0 * 2f32.powi(rate / 4 - 11)
+}
+
+/// What the panel's faders mean to the chip (firmware `FM.cpp`): every rate is
+/// `31 - value` (release `15 - value`), sustain level `15 - value`, total
+/// level `127 - value`. So a higher fader is slower, or louder.
+#[derive(Clone, Copy)]
+struct Env {
+    ar: i32,
+    dr: i32,
+    sl: i32,
+    sr: i32,
+    rr: i32,
+    level: i32,
+}
+
+impl Env {
+    fn level_db(&self) -> f32 {
+        (127 - self.level.clamp(0, 127)) as f32 * 0.75
+    }
+
+    /// dB below full output `t` seconds into a held note.
+    fn held_db(&self, t: f32) -> f32 {
+        // Attack closes the gap by a fraction each step. Register 0 (the
+        // fader at 31) never opens: checked on the unit 2026-12-12, silent
+        // after 20 s with the key down. Register 31 is instant.
+        let reg = 31 - self.ar.clamp(0, 31);
+        if reg == 0 {
+            return self.level_db() + EG_MAX * EG_DB;
+        }
+        let attack = eg_speed(reg);
+        let t_attack = if reg >= 31 { 0.0 } else { 16.0 * EG_MAX.ln() / attack };
+        if t < t_attack {
+            return self.level_db() + EG_MAX * (-attack * t / 16.0).exp() * EG_DB;
+        }
+        // Decay falls to the sustain level (3 dB a step, the last step is silence).
+        let sl_reg = 15 - self.sl.clamp(0, 15);
+        let sustain_at = if sl_reg >= 15 { EG_MAX } else { sl_reg as f32 * 32.0 };
+        let decay = eg_speed(31 - self.dr);
+        let after = t - t_attack;
+        let t_decay = if sustain_at <= 0.0 {
+            0.0
+        } else if decay <= 0.0 {
+            return self.level_db();
+        } else {
+            sustain_at / decay
+        };
+        if after < t_decay {
+            return self.level_db() + decay * after * EG_DB;
+        }
+        let steps = sustain_at + eg_speed(31 - self.sr) * (after - t_decay);
+        self.level_db() + steps.min(EG_MAX) * EG_DB
+    }
+
+    /// dB below full output `t` seconds after the key is released, had the
+    /// note been at its peak: how long the release itself takes.
+    fn released_db(&self, t: f32) -> f32 {
+        // The chip's release rate is the 4-bit register doubled, plus one.
+        let reg = 15 - self.rr.clamp(0, 15);
+        let rate = (4 * reg + 2).min(63);
+        let speed = EG_HZ * (4 + rate % 4) as f32 / 8.0 * 2f32.powi(rate / 4 - 11);
+        self.level_db() + (speed * t).min(EG_MAX) * EG_DB
+    }
+}
+
+/// Time on the drawing's axis for x in 0..=1, and height for a level in dB.
+fn env_time(x: f32) -> f32 {
+    ENV_T0 * (ENV_T1 / ENV_T0).powf(x)
+}
+fn env_height(db: f32) -> f32 {
+    (1.0 - db / ENV_FLOOR_DB).clamp(0.0, 1.0)
+}
+
+/// One pane of the envelope drawing: where, its title, its time ticks, and
+/// whether it shows the held note (else the release).
+type EnvPane<'a> = (egui::Rect, &'a str, &'a [(f32, &'a str)], bool);
+
+/// The four envelopes in real time, under the algorithm drawing and in its
+/// language: carriers filled (their shape is the volume), modulators as lines
+/// (their height is the brightness). Left: a note held down, on a log time
+/// axis, so "when does it fade" reads off directly. Right: the release alone,
+/// because when the key is let go is not the drawing's to know.
+fn env_overlay(ui: &mut egui::Ui, params: &MegafmParams, algo_index: usize, size: egui::Vec2) {
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    let algo = &ALGOS[algo_index.min(7)];
+    let env = |i: usize| {
+        let op = &params.ops[i];
+        let v = |p: &IntParam| p.unmodulated_plain_value();
+        Env { ar: v(&op.attack), dr: v(&op.decay), sl: v(&op.sustain_level), sr: v(&op.sustain_rate), rr: v(&op.release), level: v(&op.level) }
+    };
+    let small = egui::FontId::proportional(8.5);
+    let gap = 6.0;
+    let held_w = ((rect.width() - gap) * 0.7).floor();
+    let held = egui::Rect::from_min_size(rect.min, egui::vec2(held_w, rect.height()));
+    let released = egui::Rect::from_min_max(egui::pos2(held.right() + gap, rect.top()), rect.max);
+    let panes: [EnvPane; 2] = [
+        (held, "held", &[(0.01, "10ms"), (0.1, "100ms"), (1.0, "1s"), (10.0, "10s")], true),
+        (released, "released", &[(0.01, "10ms"), (1.0, "1s")], false),
+    ];
+    for (pane, title, ticks, is_held) in panes {
+        painter.rect_filled(pane, 3.0, palette::CELL);
+        let body = egui::Rect::from_min_max(pane.min + egui::vec2(4.0, 12.0), pane.max - egui::vec2(4.0, 11.0));
+        painter.text(pane.min + egui::vec2(4.0, 1.0), egui::Align2::LEFT_TOP, title, small.clone(), palette::DIM);
+        for &(t, label) in ticks {
+            let x = body.left() + (t / ENV_T0).ln() / (ENV_T1 / ENV_T0).ln() * body.width();
+            painter.line_segment([egui::pos2(x, body.top()), egui::pos2(x, body.bottom())], egui::Stroke::new(1.0_f32, palette::BG));
+            painter.text(egui::pos2(x, pane.bottom() - 1.0), egui::Align2::CENTER_BOTTOM, label, small.clone(), palette::DIM);
+        }
+        let curve = |i: usize| -> Vec<egui::Pos2> {
+            let e = env(i);
+            (0..=ENV_SAMPLES)
+                .map(|k| {
+                    let x = k as f32 / ENV_SAMPLES as f32;
+                    // The first sample stands for "the instant the key goes down".
+                    let t = if k == 0 { 0.0 } else { env_time(x) };
+                    let db = if is_held { e.held_db(t) } else { e.released_db(t) };
+                    egui::pos2(body.left() + x * body.width(), body.bottom() - env_height(db) * body.height())
+                })
+                .collect()
+        };
+        // Fills first so no line hides under another operator's fill.
+        for i in (0..4).filter(|i| algo.carriers[*i]) {
+            let fill = palette::OP[i].gamma_multiply(0.4);
+            for w in curve(i).windows(2) {
+                let quad = vec![w[0], w[1], egui::pos2(w[1].x, body.bottom()), egui::pos2(w[0].x, body.bottom())];
+                painter.add(egui::Shape::convex_polygon(quad, fill, egui::Stroke::NONE));
+            }
+        }
+        for i in 0..4 {
+            let width = if algo.carriers[i] { 2.0_f32 } else { 1.5 };
+            painter.add(egui::Shape::line(curve(i), egui::Stroke::new(width, palette::OP[i])));
+        }
+    }
+    resp.on_hover_text(
+        "The four operators' envelopes in real time (log scale), from ar, dr, sl, sr, rr and level.\n\
+         Held: a note kept down - where a curve reaches the floor, that operator has faded out.\n\
+         Released: how long the release takes once the key is let go.\n\
+         Filled: heard (its shape is the volume). Line only: modulates (its height is the brightness).\n\
+         Computed from the YM2612's envelope rates for a low note with rate scaling off; higher notes \
+         and rate scaling run faster. The floor is 60 dB down.",
+    );
+}
+
 fn slider_marked<P: Param>(ui: &mut egui::Ui, label: &str, param: &P, setter: &ParamSetter, m: Marks) {
     let width = ui.available_width();
     let spacing = ui.spacing().item_spacing.x;
-    let slider_w = (width - LABEL_W - VALUE_W - spacing * 2.0).clamp(SLIDER_MIN, SLIDER_MAX);
+    // A roomy column gives its spare width to the label first, so "Algorithm"
+    // and "Fine Tune" are not cut short; a tight one keeps LABEL_W.
+    let label_w = (width - VALUE_W - spacing * 2.0 - LABEL_ROOMY_SLIDER).clamp(LABEL_W, LABEL_MAX_W);
+    let slider_w = (width - label_w - VALUE_W - spacing * 2.0).clamp(SLIDER_MIN, SLIDER_MAX);
     let row = ui.allocate_ui_with_layout(
         egui::vec2(width, ROW_H),
         egui::Layout::left_to_right(egui::Align::Center),
@@ -750,11 +920,11 @@ fn slider_marked<P: Param>(ui: &mut egui::Ui, label: &str, param: &P, setter: &P
             ui.set_min_size(egui::vec2(width, ROW_H));
             ui.set_max_width(width);
             ui.allocate_ui_with_layout(
-                egui::vec2(LABEL_W, ROW_H),
+                egui::vec2(label_w, ROW_H),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
-                    ui.set_min_width(LABEL_W);
-                    ui.set_max_width(LABEL_W);
+                    ui.set_min_width(label_w);
+                    ui.set_max_width(label_w);
                     // A scene holding this slot at another value than the
                     // slider: name the value the unit has (the slider shows
                     // the Bitwig parameter, which a scene never writes).
@@ -1222,6 +1392,8 @@ fn draw_body(
         let w = ui.available_width();
         let index = g.algorithm.unmodulated_plain_value().clamp(0, 7) as usize;
         algo_diagram(ui, index, g.feedback.unmodulated_plain_value(), egui::vec2(w, diagram_h));
+        env_overlay(ui, params, index, egui::vec2(w, if diagram_h >= 150.0 { 92.0 } else { 60.0 }));
+        ui.add_space(4.0);
         slider_marked(ui, "Algorithm", &g.algorithm, setter, mk("algorithm"));
         slider_marked(ui, "Feedback", &g.feedback, setter, mk("feedback"));
         slider_marked(ui, "Fat", &g.fat, setter, mk("fat"));
@@ -1574,7 +1746,7 @@ fn mul_matrix(ui: &mut egui::Ui, params: &MegafmParams, setter: &ParamSetter, mk
         let row = mul_row_at(p.y, top);
         if p.x <= cells_right {
             let step = mul_step_at(p.x, left, cells_w);
-            resp.on_hover_text(format!("OP{} MUL {}", row + 1, registry::mul_label(step)));
+            resp.on_hover_text(format!("OP{} MUL {}", row + 1, registry::mul_short(step)));
         } else {
             // Which Fine Tune would put this operator on an octave of the note.
             let step = ops[row].unmodulated_plain_value();
@@ -1720,6 +1892,12 @@ fn midi_out_picker(ui: &mut egui::Ui, params: &MegafmParams, shared: &Shared, st
         shared.tx_sysex_ok.load(Ordering::Relaxed)
     );
     port_picker(ui, "MIDI Out", "midi_out_port", &params.midi_out, &ports, state, Task::ConnectOut, Some(&tip));
+    // Decision 28: ALSA will not open a port Bitwig already holds, so say it
+    // where the choice is made instead of letting it fail silently.
+    if cfg!(target_os = "linux") {
+        ui.label(dim("MIDI Out: on Linux it usually cannot open while Bitwig uses the same port. Rarely needed.").small())
+            .on_hover_text(tip.as_str());
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2169,6 +2347,12 @@ mod tests {
                 egui::Shape::Path(p) => {
                     let pts: Vec<String> = p.points.iter().map(|q| format!("{} {}", q.x, q.y)).collect();
                     let _ = writeln!(out, "P {} {}", rgba(p.fill), pts.join(" "));
+                    // An open stroked path (the envelope curves) as segments.
+                    if let (egui::epaint::ColorMode::Solid(c), true) = (&p.stroke.color, p.stroke.width > 0.0 && !p.closed) {
+                        for w in p.points.windows(2) {
+                            let _ = writeln!(out, "L {} {} {} {} {} {}", w[0].x, w[0].y, w[1].x, w[1].y, p.stroke.width, rgba(*c));
+                        }
+                    }
                 }
                 egui::Shape::Text(t) => {
                     let Some(sec) = t.galley.job.sections.first() else { return };
@@ -2183,6 +2367,48 @@ mod tests {
             walk(&clipped.shape, &mut out);
         }
         std::fs::write(path, out).unwrap();
+    }
+
+    #[test]
+    fn envelope_times_follow_the_chip() {
+        let base = Env { ar: 0, dr: 10, sl: 15, sr: 31, rr: 8, level: 127 };
+        // Full sustain with sr 31 never fades; the level fader sets the height.
+        assert_eq!(base.held_db(0.0), 0.0);
+        assert_eq!(base.held_db(25.0), 0.0);
+        assert!((Env { level: 87, ..base }.held_db(1.0) - 30.0).abs() < 0.01);
+        // sr 16 (chip rate 30) is gone in about a second, whatever the key does.
+        let fading = Env { sr: 16, ..base };
+        assert!(fading.held_db(0.3) < ENV_FLOOR_DB && fading.held_db(1.5) >= ENV_FLOOR_DB, "{}", fading.held_db(1.0));
+        // A higher fader is slower, for every rate.
+        assert!(Env { ar: 25, ..base }.held_db(0.05) > Env { ar: 5, ..base }.held_db(0.05));
+        // The top of the attack fader never opens; one step below it does.
+        assert!(Env { ar: 31, ..base }.held_db(25.0) >= ENV_FLOOR_DB);
+        assert!(Env { ar: 30, ..base }.held_db(25.0) < 1.0);
+        assert!(Env { sr: 20, ..base }.held_db(1.0) < Env { sr: 10, ..base }.held_db(1.0));
+        assert!(Env { rr: 15, ..base }.released_db(0.1) < Env { rr: 2, ..base }.released_db(0.1));
+        let (slow, fast) = (Env { dr: 25, sl: 0, ..base }, Env { dr: 5, sl: 0, ..base });
+        assert!(slow.held_db(0.05) < fast.held_db(0.05));
+        // Never louder over time once the attack is done, and one step of
+        // sustain level never jumps (it did between 14 and 15 once).
+        for sl in 0..=15 {
+            let e = Env { ar: 18, dr: 27, sl, sr: 22, rr: 15, level: 126 };
+            let mut last = e.held_db(1.0);
+            for k in 1..200 {
+                let db = e.held_db(1.0 + k as f32 * 0.1);
+                assert!(db >= last - 1e-3, "sl {sl}");
+                last = db;
+            }
+            // With a decay faster than the sustain rate, one step of sustain
+            // level moves the curve by about its own 3 dB. (A decay slower
+            // than the sustain rate really does jump at 15: the chip skips
+            // the slow decay altogether.)
+            if (1..14).contains(&sl) {
+                let (quick, next) = (Env { dr: 8, ..e }, Env { dr: 8, sl: sl + 1, ..e });
+                assert!((quick.held_db(2.0) - next.held_db(2.0)).abs() < 6.0, "sl {sl}");
+            }
+        }
+        assert!(env_time(0.0) == ENV_T0 && (env_time(1.0) - ENV_T1).abs() < 1e-3);
+        assert_eq!((env_height(0.0), env_height(ENV_FLOOR_DB + 5.0)), (1.0, 0.0));
     }
 
     #[test]

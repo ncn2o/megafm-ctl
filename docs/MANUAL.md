@@ -93,6 +93,27 @@ downwards to the arrow. **Filled** boxes are heard; **outlined** boxes
 modulate the box below or beside them. The loop on operator 1 is feedback and
 turns amber when Feedback is above zero. Box colours match the operators.
 
+Under it, the **envelope drawing** shows the four operators' envelopes in
+real time, computed from ar, dr, sl, sr, rr and level. The time axis is
+logarithmic (10 ms, 100 ms, 1 s, 10 s).
+
+- **held**: a note kept down. Where a curve reaches the bottom, that operator
+  has faded out, however long you keep the key down.
+- **released**: how long the release takes once the key is let go.
+
+Filled shapes are the operators you hear: their shape is the volume. Lines
+alone are modulators: their height is how bright the sound is at that moment.
+A modulator that falls faster than its carrier gives a bright start that
+mellows; one that rises slowly gives a sound that opens up.
+
+The times come from the YM2612's envelope rates for a low note with rate
+scaling off. Higher notes and rate scaling run faster, and the times have not
+been checked against a stopwatch. The bottom of the drawing is 60 dB down.
+
+On the MEGAfm a higher ar, dr, sr or rr is **slower** and a higher sl is a
+higher sustain. The two ends are special: sr 31 never fades, and **ar 31
+never opens**, so an operator with ar at the very top is silent.
+
 Two things about tuning that are easy to miss:
 
 - **Fine Tune covers a whole octave**, not a few cents. 0 multiplies the pitch
@@ -147,8 +168,16 @@ Links are shown in the LFO's colour:
   (Algorithm, Feedback, Fat, LFO rates and depths, arp, vibrato).
 
 Links are not Bitwig parameters and cannot be automated, but they are saved
-with the project and with scenes. The table is replaced whenever the unit
-reports its own. The plugin cannot see the LFOs moving values inside the unit.
+with the project and with scenes. A link made on the unit's panel shows up here
+(with MIDI In chosen). Holding a link button on the unit to clear all of an
+LFO's links sends nothing; press Check again to refresh. The plugin cannot see the LFOs moving values inside the unit.
+
+After you change a link from the plugin, the three link lights on the unit
+may not change until you move that parameter on the unit. The link itself has
+taken effect. The firmware only redraws those lights for MIDI when the unit's
+*MIDI Feedback* setting is on; with it on, the unit's display also jumps with
+every value the plugin sends, and in our tests the unit then lost values
+during a full Send to MEGAfm. Leaving it off is recommended.
 
 These are separate from Bitwig's modulators, which you can also put on any
 parameter; those are sent to the unit as a stream of values.

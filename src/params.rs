@@ -358,7 +358,7 @@ pub struct ConnParams {
 impl Default for ConnParams {
     fn default() -> Self {
         Self {
-            channel: IntParam::new("Out Channel", 7, IntRange::Linear { min: 1, max: 15 })
+            channel: IntParam::new("Out Channel", 1, IntRange::Linear { min: 1, max: 15 })
                 .non_automatable(),
             profile: EnumParam::new("Firmware", Profile::Fw50Nrpn).non_automatable(),
             rate_limit: IntParam::new("Rate Limit", 120, IntRange::Linear { min: 20, max: 250 })

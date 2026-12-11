@@ -457,6 +457,11 @@ fn on_midi(ts_us: u64, bytes: &[u8], st: &mut CallbackState) {
                 st.shared.report(slot, (value & 0xFF) as u8);
                 st.shared.note_panel(slot);
             }
+            // The panel's LFO-link buttons: NRPN 1000..=1002 = 2 * pot + on.
+            if (1000..=1002).contains(&nrpn) {
+                st.shared.report_link((nrpn - 1000) as usize, (value >> 1) as u8, value & 1 == 1);
+                note += &format!(" (LFO{} link pot {} {})", nrpn - 999, value >> 1, if value & 1 == 1 { "on" } else { "off" });
+            }
             if nrpn == megafm::NRPN_OP1_MUL {
                 let reg = megafm::mul_register(value as u8);
                 note += &format!(" (OP1 MUL raw {value} → reg {reg} = ×{})", megafm::mul_factor(reg));

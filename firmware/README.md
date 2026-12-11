@@ -9,7 +9,7 @@ sent. The plugin's "5.3 echo fix" firmware profile assumes a unit running it.
 The plugin does not need it: on stock firmware it detects refused values and
 works around them (see the manual, "Values the unit refuses").
 
-No built firmware image is distributed here. To use the patch, apply it to the
+No built firmware image is distributed in the public repository. To use the patch, apply it to the
 upstream sources and build them as upstream describes. Flashing firmware is at
 your own risk. `echo_tests.py` holds the test cases used to check the change;
 `docs/firmware-eval-2026-11-11.md` and `docs/firmware-pr-echo-filter.md` record
